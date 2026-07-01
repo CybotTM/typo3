@@ -27,6 +27,7 @@ use TYPO3\CMS\Core\Error\PageErrorHandler\PageContentErrorHandler;
 use TYPO3\CMS\Core\Error\PageErrorHandler\PageErrorHandlerInterface;
 use TYPO3\CMS\Core\Error\PageErrorHandler\PageErrorHandlerNotConfiguredException;
 use TYPO3\CMS\Core\Error\PageErrorHandler\RedirectLoginErrorHandler;
+use TYPO3\CMS\Core\ExpressionLanguage\RequestWrapper;
 use TYPO3\CMS\Core\ExpressionLanguage\Resolver;
 use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Localization\LanguageService;
@@ -183,7 +184,7 @@ class Site implements SiteInterface
             $expressionLanguageResolver = GeneralUtility::makeInstance(
                 Resolver::class,
                 'site',
-                []
+                ['request' => new RequestWrapper($GLOBALS['TYPO3_REQUEST'] ?? null)]
             );
             foreach ($baseVariants as $baseVariant) {
                 try {

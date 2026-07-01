@@ -20,6 +20,9 @@ namespace TYPO3\CMS\Core\Tests\Functional\Site\Entity;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Error\PageErrorHandler\FluidPageErrorHandler;
 use TYPO3\CMS\Core\Error\PageErrorHandler\PageContentErrorHandler;
+use TYPO3\CMS\Core\Http\NormalizedParams;
+use TYPO3\CMS\Core\Http\ServerRequest;
+use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -77,5 +80,45 @@ final class SiteTest extends FunctionalTestCase
             ],
         ]);
         self::assertInstanceOf(PageContentErrorHandler::class, $subject->getErrorHandler(404));
+    }
+
+    #[Test]
+    public function getBaseResolvesRequestDependentBaseVariantWhenRequestIsAvailable(): void
+    {
+        $request = (new ServerRequest('https://example.com/'))
+            ->withAttribute('normalizedParams', new NormalizedParams(['REMOTE_ADDR' => '203.0.113.5'], [], '', ''));
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $subject = new Site('base-variants', 13, [
+            'base' => 'https://example.com/',
+            'languages' => [],
+            'baseVariants' => [
+                [
+                    'base' => 'https://ip-matched.example.com/',
+                    'condition' => 'ip("203.0.113.*")',
+                ],
+            ],
+        ]);
+
+        self::assertEquals(new Uri('https://ip-matched.example.com/'), $subject->getBase());
+    }
+
+    #[Test]
+    public function getBaseIgnoresRequestDependentBaseVariantWhenNoRequestIsAvailable(): void
+    {
+        unset($GLOBALS['TYPO3_REQUEST']);
+
+        $subject = new Site('base-variants', 13, [
+            'base' => 'https://example.com/',
+            'languages' => [],
+            'baseVariants' => [
+                [
+                    'base' => 'https://ip-matched.example.com/',
+                    'condition' => 'ip("203.0.113.*")',
+                ],
+            ],
+        ]);
+
+        self::assertEquals(new Uri('https://example.com/'), $subject->getBase());
     }
 }
