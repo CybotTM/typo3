@@ -35,9 +35,18 @@ interface SiteInterface
     public function getIdentifier(): string;
 
     /**
-     * Returns the base URL
+     * Returns the base URL (request-aware when a request is available)
      */
     public function getBase(): UriInterface;
+
+    /**
+     * Returns the canonical, request-independent base URL, used for site
+     * identification/routing.
+     *
+     * @todo SKETCH (#106696): new interface method — BC break for third-party
+     *       SiteInterface implementers; a real patch would need a compat path.
+     */
+    public function getCanonicalBase(): UriInterface;
 
     /**
      * Returns all available languages of this site visible in the frontend

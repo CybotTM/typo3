@@ -84,6 +84,11 @@ class NullSite implements SiteInterface
         return new Uri('/');
     }
 
+    public function getCanonicalBase(): UriInterface
+    {
+        return $this->getBase();
+    }
+
     /**
      * Always zero
      */

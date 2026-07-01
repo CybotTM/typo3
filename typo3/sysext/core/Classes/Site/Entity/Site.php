@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\Core\Site\Entity;
 
+use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
 use Symfony\Component\ExpressionLanguage\SyntaxError;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
@@ -27,7 +28,9 @@ use TYPO3\CMS\Core\Error\PageErrorHandler\PageContentErrorHandler;
 use TYPO3\CMS\Core\Error\PageErrorHandler\PageErrorHandlerInterface;
 use TYPO3\CMS\Core\Error\PageErrorHandler\PageErrorHandlerNotConfiguredException;
 use TYPO3\CMS\Core\Error\PageErrorHandler\RedirectLoginErrorHandler;
+use TYPO3\CMS\Core\ExpressionLanguage\RequestWrapper;
 use TYPO3\CMS\Core\ExpressionLanguage\Resolver;
+use TYPO3\CMS\Core\Http\CurrentRequestHolder;
 use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Localization\LanguageService;
 use TYPO3\CMS\Core\Routing\PageRouter;
@@ -53,9 +56,27 @@ class Site implements SiteInterface
     protected $identifier;
 
     /**
+     * The canonical, request-independent base URL (environment-based base
+     * variants applied, request-dependent ones ignored). Used for site
+     * identification/routing. See getBase() for the request-aware variant.
+     *
      * @var UriInterface
      */
     protected $base;
+
+    /**
+     * Raw configured base (before any base variant resolution), kept so the
+     * request-aware base can be resolved lazily in getBase().
+     */
+    protected string $rawBase = '';
+
+    /**
+     * Configured base variants (condition/base pairs), kept for the lazy,
+     * request-aware resolution in getBase().
+     *
+     * @var array<int, array{base: string, condition: string}>
+     */
+    protected array $baseVariants = [];
 
     /**
      * @var int
@@ -127,20 +148,31 @@ class Site implements SiteInterface
                 'locale' => 'en_US.UTF-8',
             ],
         ];
-        $baseUrl = $this->resolveBaseWithVariants(
-            $configuration['base'] ?? '',
-            $configuration['baseVariants'] ?? null
+        $this->rawBase = $configuration['base'] ?? '';
+        $this->baseVariants = $configuration['baseVariants'] ?? [];
+        // Resolve the canonical base without a request: environment-based
+        // variants (applicationContext, getenv, …) apply, request-dependent
+        // ones (ip()) evaluate to false instead of throwing. The request-aware
+        // base is resolved lazily in getBase().
+        $canonicalBaseUrl = $this->resolveBaseWithVariants(
+            $this->rawBase,
+            $this->baseVariants,
+            null
         );
-        $this->base = new Uri($this->sanitizeBaseUrl($baseUrl));
+        $this->base = new Uri($this->sanitizeBaseUrl($canonicalBaseUrl));
 
         $this->sets = $configuration['dependencies'] ?? [];
         foreach ($configuration['languages'] as $languageConfiguration) {
             $languageUid = (int)$languageConfiguration['languageId'];
             // site language has defined its own base, this is the case most of the time.
             if (!empty($languageConfiguration['base'])) {
+                // Language bases are resolved canonically (request-independent)
+                // for now; per-language request-aware variants are a follow-up
+                // (see SIZING.md).
                 $base = $this->resolveBaseWithVariants(
                     $languageConfiguration['base'],
-                    $languageConfiguration['baseVariants'] ?? null
+                    $languageConfiguration['baseVariants'] ?? null,
+                    null
                 );
                 $base = new Uri($this->sanitizeBaseUrl($base));
                 // no host given by the language-specific base, so lets prefix the main site base
@@ -176,14 +208,20 @@ class Site implements SiteInterface
 
     /**
      * Checks if the base has variants, and takes the first variant which matches an expression.
+     *
+     * The given request (may be null) is exposed to the expression language as
+     * a RequestWrapper. With a null request, request-dependent functions such
+     * as ip() evaluate to false instead of throwing, which yields the canonical
+     * base; with a real request they can match, which yields the request-aware
+     * base.
      */
-    protected function resolveBaseWithVariants(string $baseUrl, ?array $baseVariants): string
+    protected function resolveBaseWithVariants(string $baseUrl, ?array $baseVariants, ?ServerRequestInterface $request): string
     {
         if (!empty($baseVariants)) {
             $expressionLanguageResolver = GeneralUtility::makeInstance(
                 Resolver::class,
                 'site',
-                []
+                ['request' => new RequestWrapper($request)]
             );
             foreach ($baseVariants as $baseVariant) {
                 try {
@@ -210,9 +248,39 @@ class Site implements SiteInterface
     }
 
     /**
-     * Returns the base URL of this site
+     * Returns the base URL of this site.
+     *
+     * If a request is available (published by the SiteResolver middleware via
+     * CurrentRequestHolder) and this site has base variants, the base is
+     * resolved against that request, so request-dependent conditions such as
+     * ip() take effect. Otherwise the canonical base is returned. The result is
+     * memoized per request.
      */
     public function getBase(): UriInterface
+    {
+        if ($this->baseVariants === []) {
+            return $this->base;
+        }
+        $holder = GeneralUtility::makeInstance(CurrentRequestHolder::class);
+        $request = $holder->get();
+        if ($request === null) {
+            return $this->base;
+        }
+        return $holder->remember(
+            'site-base-' . $this->identifier,
+            fn(): UriInterface => new Uri($this->sanitizeBaseUrl(
+                $this->resolveBaseWithVariants($this->rawBase, $this->baseVariants, $request)
+            ))
+        );
+    }
+
+    /**
+     * Returns the canonical, request-independent base URL of this site
+     * (environment-based variants applied, request-dependent ones ignored).
+     * Used for site identification/routing, which must not depend on the
+     * current request.
+     */
+    public function getCanonicalBase(): UriInterface
     {
         return $this->base;
     }

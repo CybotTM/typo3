@@ -41,6 +41,15 @@ final class CurrentRequestHolder implements SingletonInterface
 {
     private ?ServerRequestInterface $request = null;
 
+    /**
+     * Per-request memoization store (keyed by an arbitrary string), so that
+     * expensive request-scoped resolutions (e.g. a Site base variant) are
+     * evaluated only once per request. Cleared whenever the request changes.
+     *
+     * @var array<string, mixed>
+     */
+    private array $memo = [];
+
     public function get(): ?ServerRequestInterface
     {
         return $this->request;
@@ -49,6 +58,7 @@ final class CurrentRequestHolder implements SingletonInterface
     public function set(?ServerRequestInterface $request): void
     {
         $this->request = $request;
+        $this->memo = [];
     }
 
     /**
@@ -57,12 +67,23 @@ final class CurrentRequestHolder implements SingletonInterface
      */
     public function withRequest(?ServerRequestInterface $request, callable $callback): mixed
     {
-        $previous = $this->request;
-        $this->request = $request;
+        $previousRequest = $this->request;
+        $previousMemo = $this->memo;
+        $this->set($request);
         try {
             return $callback();
         } finally {
-            $this->request = $previous;
+            $this->request = $previousRequest;
+            $this->memo = $previousMemo;
         }
+    }
+
+    /**
+     * Return the memoized value for $key, computing and storing it via
+     * $compute on first access for the current request.
+     */
+    public function remember(string $key, callable $compute): mixed
+    {
+        return $this->memo[$key] ??= $compute();
     }
 }

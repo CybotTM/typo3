@@ -28,6 +28,7 @@ use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Configuration\Features;
 use TYPO3\CMS\Core\Configuration\SiteConfiguration;
+use TYPO3\CMS\Core\Http\CurrentRequestHolder;
 use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\Core\Http\NullResponse;
 use TYPO3\CMS\Core\Http\ServerRequest;
@@ -112,6 +113,7 @@ final class SiteResolverTest extends UnitTestCase
             new SiteMatcher($featuresMock, $siteFinder, $requestContextFactory),
             $this->createMock(LoggerInterface::class),
             $this->createMock(ErrorController::class),
+            new CurrentRequestHolder(),
         );
 
         $request = new ServerRequest($incomingUrl, 'GET');
@@ -170,6 +172,7 @@ final class SiteResolverTest extends UnitTestCase
             new SiteMatcher($featuresMock, $siteFinder, $requestContextFactory),
             $this->createMock(LoggerInterface::class),
             $this->createMock(ErrorController::class),
+            new CurrentRequestHolder(),
         );
 
         $request = new ServerRequest($incomingUrl, 'GET');
@@ -265,6 +268,7 @@ final class SiteResolverTest extends UnitTestCase
             new SiteMatcher($featuresMock, $siteFinder, $requestContextFactory),
             $this->createMock(LoggerInterface::class),
             $this->createMock(ErrorController::class),
+            new CurrentRequestHolder(),
         );
 
         $request = new ServerRequest($incomingUrl, 'GET');
@@ -380,6 +384,7 @@ final class SiteResolverTest extends UnitTestCase
             new SiteMatcher($featuresMock, $siteFinder, $requestContextFactory),
             $this->createMock(LoggerInterface::class),
             $this->createMock(ErrorController::class),
+            new CurrentRequestHolder(),
         );
 
         $request = new ServerRequest($incomingUrl, 'GET');
