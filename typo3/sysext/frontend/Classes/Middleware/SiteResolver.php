@@ -22,6 +22,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LoggerInterface;
+use TYPO3\CMS\Core\Http\CurrentRequestHolder;
 use TYPO3\CMS\Core\Localization\Locales;
 use TYPO3\CMS\Core\Routing\SiteMatcher;
 use TYPO3\CMS\Core\Routing\SiteRouteResult;
@@ -43,12 +44,28 @@ readonly class SiteResolver implements MiddlewareInterface
         protected SiteMatcher $matcher,
         protected LoggerInterface $logger,
         protected ErrorController $errorController,
+        // SKETCH / SIZING ONLY (forge #106696):
+        protected CurrentRequestHolder $requestHolder,
     ) {}
 
     /**
      * Resolve the site/language information by checking the page ID or the URL.
      */
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    {
+        // SKETCH / SIZING ONLY (forge #106696): publish the request (which, at
+        // this point, already carries normalizedParams / the client IP) so a
+        // lazily resolved base variant can evaluate request-dependent
+        // conditions such as ip(). Restored after the inner handler returns.
+        $this->requestHolder->set($request);
+        try {
+            return $this->doProcess($request, $handler);
+        } finally {
+            $this->requestHolder->set(null);
+        }
+    }
+
+    private function doProcess(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         /** @var SiteRouteResult $routeResult */
         $routeResult = $this->matcher->matchRequest($request);

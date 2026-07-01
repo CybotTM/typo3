@@ -9,6 +9,11 @@ services:
 
   TYPO3\CMS\Core\Http\Application:
 
+  # SKETCH / SIZING ONLY (forge #106696): request-scoped holder shared between
+  # the SiteResolver middleware and the (would-be) lazy Site base resolution.
+  TYPO3\CMS\Core\Http\CurrentRequestHolder:
+    public: true
+
   core.middlewares:
     class: ArrayObject
     factory: ['@TYPO3\CMS\Core\Http\MiddlewareStackResolver', 'resolve']
