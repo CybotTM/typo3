@@ -28,6 +28,7 @@ use TYPO3\CMS\Core\Http\ImmediateResponseException;
 use TYPO3\CMS\Core\Http\RedirectResponse;
 use TYPO3\CMS\Core\LinkHandling\PageTypeLinkResolver;
 use TYPO3\CMS\Core\Routing\PageArguments;
+use TYPO3\CMS\Core\Site\Entity\SiteInterface;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Frontend\ContentObject\ContentObjectRenderer;
@@ -131,7 +132,11 @@ readonly class ShortcutAndMountPointRedirect implements MiddlewareInterface
                     $targetSite = null;
                 }
                 $site = $request->getAttribute('site');
-                if ($targetSite !== $site) {
+                // Compare by identifier, not object identity: the request's site
+                // attribute may be a request-bound clone (withRequest()), which is
+                // not the same instance as the SiteFinder result.
+                $currentSiteIdentifier = $site instanceof SiteInterface ? $site->getIdentifier() : null;
+                if ($targetSite?->getIdentifier() !== $currentSiteIdentifier) {
                     $response = GeneralUtility::makeInstance(ErrorController::class)->pageNotFoundAction(
                         $request,
                         'ID was outside the domain',

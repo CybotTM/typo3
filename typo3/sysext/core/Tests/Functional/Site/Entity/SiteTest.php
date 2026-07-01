@@ -20,6 +20,9 @@ namespace TYPO3\CMS\Core\Tests\Functional\Site\Entity;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Error\PageErrorHandler\FluidPageErrorHandler;
 use TYPO3\CMS\Core\Error\PageErrorHandler\PageContentErrorHandler;
+use TYPO3\CMS\Core\Http\NormalizedParams;
+use TYPO3\CMS\Core\Http\ServerRequest;
+use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -27,6 +30,26 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 final class SiteTest extends FunctionalTestCase
 {
     protected bool $initializeDatabase = false;
+
+    private function siteWithIpBaseVariant(): Site
+    {
+        return new Site('base-variants', 13, [
+            'base' => 'https://example.com/',
+            'languages' => [],
+            'baseVariants' => [
+                [
+                    'base' => 'https://ip-matched.example.com/',
+                    'condition' => 'ip("203.0.113.*")',
+                ],
+            ],
+        ]);
+    }
+
+    private function requestFromRemoteAddress(string $remoteAddress): ServerRequest
+    {
+        return (new ServerRequest('https://example.com/'))
+            ->withAttribute('normalizedParams', new NormalizedParams(['REMOTE_ADDR' => $remoteAddress], [], '', ''));
+    }
 
     #[Test]
     public function getErrorHandlerReturnsConfiguredErrorHandler(): void
@@ -77,5 +100,53 @@ final class SiteTest extends FunctionalTestCase
             ],
         ]);
         self::assertInstanceOf(PageContentErrorHandler::class, $subject->getErrorHandler(404));
+    }
+
+    #[Test]
+    public function getBaseResolvesRequestDependentVariantForBoundRequest(): void
+    {
+        $subject = $this->siteWithIpBaseVariant()
+            ->withRequest($this->requestFromRemoteAddress('203.0.113.5'));
+
+        self::assertEquals(new Uri('https://ip-matched.example.com/'), $subject->getBase());
+    }
+
+    #[Test]
+    public function getBaseReturnsDefaultWhenBoundRequestDoesNotMatchVariant(): void
+    {
+        $subject = $this->siteWithIpBaseVariant()
+            ->withRequest($this->requestFromRemoteAddress('198.51.100.7'));
+
+        self::assertEquals(new Uri('https://example.com/'), $subject->getBase());
+    }
+
+    #[Test]
+    public function getBaseReturnsDefaultWhenNoRequestIsBound(): void
+    {
+        $subject = $this->siteWithIpBaseVariant();
+        // No request bound: request-dependent conditions must not throw and
+        // must not match; the canonical base is returned.
+        self::assertEquals(new Uri('https://example.com/'), $subject->getBase());
+    }
+
+    #[Test]
+    public function getCanonicalBaseIgnoresBoundRequest(): void
+    {
+        $subject = $this->siteWithIpBaseVariant()
+            ->withRequest($this->requestFromRemoteAddress('203.0.113.5'));
+
+        // Identification/routing must stay request-independent even though the
+        // bound request would match the ip() variant for presentation.
+        self::assertEquals(new Uri('https://example.com/'), $subject->getCanonicalBase());
+    }
+
+    #[Test]
+    public function withRequestDoesNotMutateOriginalSite(): void
+    {
+        $original = $this->siteWithIpBaseVariant();
+        $original->withRequest($this->requestFromRemoteAddress('203.0.113.5'));
+
+        // The original (e.g. the cached instance) must stay on the canonical base.
+        self::assertEquals(new Uri('https://example.com/'), $original->getBase());
     }
 }

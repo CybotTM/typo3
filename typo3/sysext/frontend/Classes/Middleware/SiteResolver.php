@@ -71,6 +71,13 @@ readonly class SiteResolver implements MiddlewareInterface
             );
         }
 
+        // Bind the resolved request to the site so request-dependent base
+        // variants (e.g. ip()) resolve for presentation. Identification already
+        // happened above via the canonical base.
+        if ($site instanceof Site) {
+            $site = $site->withRequest($request);
+        }
+
         $request = $request->withAttribute('site', $site);
         $request = $request->withAttribute('language', $routeResult->getLanguage());
         $request = $request->withAttribute('routing', $routeResult);

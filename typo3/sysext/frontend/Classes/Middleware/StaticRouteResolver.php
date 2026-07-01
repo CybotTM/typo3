@@ -85,7 +85,7 @@ readonly class StaticRouteResolver implements MiddlewareInterface
             if ($route === null || $route === '') {
                 return null;
             }
-            return ltrim(trim($site->getBase()->getPath(), '/') . '/' . ltrim($route, '/'), '/');
+            return ltrim(trim($site->getCanonicalBase()->getPath(), '/') . '/' . ltrim($route, '/'), '/');
         }, array_column($staticRouteConfiguration, 'route'));
         // Remove empty routes which would throw an error (could happen within creating a false route in the GUI)
         $routeNames = array_filter($routeNames);

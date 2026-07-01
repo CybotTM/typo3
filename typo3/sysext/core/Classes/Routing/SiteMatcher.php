@@ -146,7 +146,9 @@ readonly class SiteMatcher implements SingletonInterface
             // @todo Find a way to test only this basic route against chinese characters, as site languages kicking
             //       always in. Do the rawurldecode() here to to be consistent with language preparations.
 
-            $uri = $site->getBase();
+            // Site identification must not depend on the current request, so
+            // the canonical (request-independent) base is used here.
+            $uri = $site->getCanonicalBase();
             $route = new Route(
                 (rawurldecode($uri->getPath()) ?: '/') . '{tail}',
                 ['site' => $site, 'language' => null, 'tail' => ''],

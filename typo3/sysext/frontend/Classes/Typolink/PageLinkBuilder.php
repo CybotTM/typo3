@@ -424,7 +424,9 @@ class PageLinkBuilder extends AbstractTypolinkBuilder implements TypolinkBuilder
         if ($addMountPointParameters && !empty($page['_SHORTCUT_ORIGINAL_PAGE_UID'])) {
             $siteOfTargetPage = $this->siteFinder->getSiteByPageId((int)$page['_SHORTCUT_ORIGINAL_PAGE_UID']);
             $currentSite = $this->getCurrentSite();
-            if ($siteOfTargetPage !== $currentSite) {
+            // Compare by identifier, not object identity: the current site may be a
+            // request-bound clone (withRequest()).
+            if ($siteOfTargetPage->getIdentifier() !== $currentSite?->getIdentifier()) {
                 $addMountPointParameters = false;
             }
         }
